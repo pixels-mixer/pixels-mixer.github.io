@@ -4,9 +4,9 @@
 		<title>PIXELS MIXER</title>
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0">
-		<meta name="description" content="PIXELS MIXER — interactive 3D particle playground by pixels mixer. Tap to morph between shapes.">
+		<meta name="description" content="PIXELS MIXER — interactive 3D particle playground by pixels mixer. Scroll, drag, tap to morph between shapes.">
 		<meta property="og:title" content="PIXELS MIXER">
-		<meta property="og:description" content="Interactive 3D particle playground. Tap to morph between shapes.">
+		<meta property="og:description" content="Interactive 3D particle playground. Scroll, drag and tap to morph between shapes.">
 		<meta property="og:type" content="website">
 		<link type="text/css" rel="stylesheet" href="main.css">
 		<link rel="preconnect" href="https://fonts.googleapis.com">
@@ -43,6 +43,121 @@
 			#shape-link:hover {
 				text-decoration: none;
 			}
+			#hint {
+				position: absolute;
+				bottom: 14px;
+				left: 0;
+				width: 100%;
+				text-align: center;
+				color: rgba(255,255,255,0.35);
+				font-family: 'Doto', sans-serif;
+				font-size: 14px;
+				letter-spacing: 2px;
+				text-transform: uppercase;
+				pointer-events: none;
+				z-index: 1;
+				transition: opacity 1s;
+			}
+			#dots {
+				position: absolute;
+				right: 14px;
+				top: 50%;
+				transform: translateY(-50%);
+				display: flex;
+				flex-direction: column;
+				gap: 10px;
+				z-index: 1;
+			}
+			#dots button {
+				width: 10px;
+				height: 10px;
+				border-radius: 50%;
+				border: 1px solid rgba(255,255,255,0.4);
+				background: transparent;
+				padding: 0;
+				cursor: pointer;
+				transition: background 0.3s, transform 0.3s;
+			}
+			#dots button.active {
+				background: rgba(255,255,255,0.85);
+				transform: scale(1.3);
+			}
+			#audio-btn {
+				position: absolute;
+				left: 14px;
+				bottom: 14px;
+				z-index: 1;
+				background: transparent;
+				border: 1px solid rgba(255,255,255,0.3);
+				border-radius: 20px;
+				color: rgba(255,255,255,0.6);
+				font-family: 'Doto', sans-serif;
+				font-size: 13px;
+				letter-spacing: 2px;
+				text-transform: uppercase;
+				padding: 8px 16px;
+				cursor: pointer;
+				transition: color 0.3s, border-color 0.3s;
+			}
+			#audio-btn:hover {
+				color: rgba(255,255,255,0.9);
+				border-color: rgba(255,255,255,0.6);
+			}
+			#reset-btn {
+				position: absolute;
+				left: 14px;
+				top: 14px;
+				z-index: 1;
+				background: transparent;
+				border: 1px solid rgba(255,255,255,0.3);
+				border-radius: 20px;
+				color: rgba(255,255,255,0.6);
+				font-family: 'Doto', sans-serif;
+				font-size: 13px;
+				letter-spacing: 2px;
+				text-transform: uppercase;
+				padding: 8px 16px;
+				cursor: pointer;
+				transition: color 0.3s, border-color 0.3s;
+			}
+			#reset-btn:hover {
+				color: rgba(255,255,255,0.9);
+				border-color: rgba(255,255,255,0.6);
+			}
+			#track-info {
+				position: absolute;
+				left: 50%;
+				bottom: 54px;
+				transform: translateX(-50%);
+				z-index: 1;
+				color: rgba(255,255,255,0.75);
+				font-family: 'Doto', sans-serif;
+				font-size: 15px;
+				letter-spacing: 1px;
+				text-align: center;
+				max-width: 80vw;
+				white-space: nowrap;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				pointer-events: none;
+				opacity: 0;
+				transition: opacity 0.5s;
+			}
+			#track-info a {
+				color: rgba(255,255,255,0.9);
+				pointer-events: auto;
+			}
+			#sc-player {
+				position: fixed;
+				left: 0;
+				top: 0;
+				width: 2px;
+				height: 2px;
+				opacity: 0.01;
+				pointer-events: none;
+				z-index: -1;
+				border: 0;
+			}
 			@media (max-width: 768px) {
 				#info {
 					font-size: 24px;
@@ -62,6 +177,12 @@
 
 		<div id="info">PIXELS MIXER</div>
 		<div id="container"></div>
+		<div id="hint">scroll / drag to morph &middot; move to disturb</div>
+		<div id="dots"></div>
+		<button id="reset-btn" type="button" title="Back to start">&#8634; reset</button>
+		<button id="audio-btn" type="button">&#9835; music</button>
+		<div id="track-info"></div>
+		<iframe id="sc-player" src="https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Fusers%2F75263980&visual=false&show_user=false&show_teaser=false&show_reposts=false&hide_relatedTracks=false" allow="autoplay" scrolling="no" frameborder="no"></iframe>
 
 		<script type="importmap">
 			{
@@ -78,84 +199,76 @@
 
 			import TWEEN from 'three/addons/libs/tween.module.js';
 			import { TrackballControls } from 'three/addons/controls/TrackballControls.js';
+			import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+			import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+			import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+			import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
-			let camera, scene, renderer, controls, points;
+			let camera, scene, renderer, composer, bloomPass, controls, points;
 			let currentShape = 0;
 			const timeUniform = { value: 0 };
+			const audioUniform = { value: 0 };
+			const mouseUniform = { value: new THREE.Vector3( 9999, 9999, 9999 ) };
+			const mouseStrength = { value: 0 };
 
 			const particlesTotal = 512;
 			const positions = [];
 			let morphing = false;
+			let audioLevel = 0;
+			let beatPhase = 0;
+			let musicOn = false;
+			let scWidget = null;
+			let audioCtx = null, analyser = null, audioData = null;
 
 			const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-			// Define texts and their positions for each shape
-			const shapeTexts = [
+			// Chapter data: text, link, camera, particle color, background, link position
+			const chapters = [
 				{
-					text: 'Buy Me a Coffee 💛 💙',
-					position: { top: '35%', left: '70%', transform: 'translate(-50%, -50%)' },
-					link: 'https://buymeacoffee.com/pixelsmixer'
-				},  // Plane
+					text: 'Buy Me a Coffee', link: 'https://buymeacoffee.com/pixelsmixer',
+					color: 0xffd166, bg: [26, 26, 46],
+					camera: { x: 1200, y: 800, z: 3000 },
+					position: { top: '35%', left: '70%', transform: 'translate(-50%, -50%)' }
+				},
 				{
-					text: 'Superhivemarket',
-					position: { top: '50%', left: '20%', transform: 'translateY(-50%)' },
-					link: 'https://superhivemarket.com/creators/pixels-mixer'
-				},  // Cube
+					text: 'Superhive Market', link: 'https://superhivemarket.com/creators/pixels-mixer',
+					color: 0x06d6a0, bg: [10, 40, 40],
+					camera: { x: 2000, y: 1600, z: 1600 },
+					position: { top: '50%', left: '20%', transform: 'translateY(-50%)' }
+				},
 				{
-					text: 'Youtube',
-					position: { top: '50%', left: '80%', transform: 'translate(-50%, -50%)' },
-					link: 'https://www.youtube.com/@pixels-mixer'
-				},  // Random
+					text: 'Youtube', link: 'https://www.youtube.com/@pixels-mixer',
+					color: 0xef476f, bg: [46, 15, 30],
+					camera: { x: 0, y: 0, z: 4000 },
+					position: { top: '50%', left: '80%', transform: 'translate(-50%, -50%)' }
+				},
 				{
-					text: 'Facebook',
-					position: { top: '25%', left: '50%', transform: 'translateX(-50%)' },
-					link: 'https://www.facebook.com/pixelsmixer'
-				},  // Sphere
+					text: 'SoundCloud', link: 'https://soundcloud.com/pixelsmixer',
+					color: 0xff8800, bg: [40, 20, 10],
+					camera: { x: 3000, y: 0, z: 0 },
+					position: { top: '25%', left: '50%', transform: 'translateX(-50%)' }
+				},
 				{
-					text: 'Patreon',
-					position: { top: '50%', left: '50%', transform: 'translate(-50%, -50%)' },
-					link: 'https://www.patreon.com/pixelsmixer'
-				},  // Cylinder
+					text: 'Patreon', link: 'https://www.patreon.com/pixelsmixer',
+					color: 0xf96854, bg: [35, 15, 25],
+					camera: { x: 0, y: 3000, z: 0 },
+					position: { top: '50%', left: '50%', transform: 'translate(-50%, -50%)' }
+				},
 				{
-					text: 'My Portfolio 🎨',
-					position: { top: '75%', left: '25%', transform: 'translate(-50%, -50%)' },
-					link: 'https://pixelsmixer.myportfolio.com'
-				}  // Helix
+					text: 'My Portfolio', link: 'https://pixelsmixer.myportfolio.com',
+					color: 0x118ab2, bg: [10, 25, 45],
+					camera: { x: 2500, y: 1500, z: 2500 },
+					position: { top: '75%', left: '25%', transform: 'translate(-50%, -50%)' }
+				}
 			];
 
-			// Define camera positions for each shape
-			const cameraPositions = [
-				{ x: 1200, y: 800, z: 3000 },  // Plane
-				{ x: 2000, y: 1600, z: 1600 }, // Cube
-				{ x: 0, y: 0, z: 4000 },       // Random
-				{ x: 3000, y: 0, z: 0 },       // Sphere
-				{ x: 0, y: 3000, z: 0 },       // Cylinder
-				{ x: 2500, y: 1500, z: 2500 }  // Helix
-			];
-
-			// Shape link overlay (a single DOM node, repositioned per shape)
+			// Shape link overlay (a single DOM node, repositioned per chapter)
 			const link = document.createElement('a');
 			link.id = 'shape-link';
 			link.target = '_blank';
 			link.rel = 'noopener noreferrer';
 			link.style.position = 'absolute';
 			document.body.appendChild(link);
-
-			function updateLink() {
-				link.style.opacity = '0';
-				setTimeout(() => {
-					link.textContent = shapeTexts[currentShape].text;
-					// Apply new position
-					Object.assign(link.style, shapeTexts[currentShape].position);
-					// Update link if exists
-					if (shapeTexts[currentShape].link) {
-						link.href = shapeTexts[currentShape].link;
-					} else {
-						link.href = '#';
-					}
-					link.style.opacity = '1';
-				}, 500);
-			}
 
 			function updateTextSize() {
 				const isMobile = window.innerWidth <= 768;
@@ -164,6 +277,16 @@
 
 			updateTextSize();
 			window.addEventListener('resize', updateTextSize);
+
+			// Chapter dots navigation
+			const dotsEl = document.getElementById('dots');
+			chapters.forEach((ch, i) => {
+				const b = document.createElement('button');
+				b.type = 'button';
+				b.title = ch.text;
+				b.addEventListener('click', () => goToShape(i));
+				dotsEl.appendChild(b);
+			});
 
 			init();
 			animate();
@@ -180,8 +303,6 @@
 				image.addEventListener( 'load', function () {
 
 					// Per-particle random phase so the twinkle pulse stays smooth
-					// during morphs (the old CSS version used the moving x
-					// position as phase, which flickered mid-transition).
 					const phases = new Float32Array( particlesTotal );
 					for ( let i = 0; i < particlesTotal; i ++ ) phases[ i ] = Math.random() * Math.PI * 2;
 
@@ -194,28 +315,49 @@
 						map: new THREE.Texture( image ),
 						transparent: true,
 						depthWrite: false,
-						opacity: 0.85
+						opacity: 0.9
 					} );
 					material.map.colorSpace = THREE.SRGBColorSpace;
 					material.map.needsUpdate = true;
 
 					material.onBeforeCompile = function ( shader ) {
 						shader.uniforms.uTime = timeUniform;
+						shader.uniforms.uAudio = audioUniform;
+						shader.uniforms.uMouse = mouseUniform;
+						shader.uniforms.uMouseStrength = mouseStrength;
 						shader.vertexShader = shader.vertexShader
 							.replace( '#include <common>', `
 								#include <common>
 								uniform float uTime;
+								uniform float uAudio;
+								uniform vec3 uMouse;
+								uniform float uMouseStrength;
 								attribute float aPhase;
 							` )
 							.replace( 'gl_PointSize = size;', `
-								gl_PointSize = size * ( 1.0 + 0.3 * sin( uTime * 2.0 + aPhase ) );
+								float pulse = 1.0 + 0.3 * sin( uTime * 2.0 + aPhase ) + uAudio * 1.2;
+								gl_PointSize = size * pulse;
+							` )
+							.replace( '#include <project_vertex>', `
+								vec4 mvPosition = vec4( transformed, 1.0 );
+								#ifdef USE_INSTANCING
+									mvPosition = instanceMatrix * mvPosition;
+								#endif
+								mvPosition = modelViewMatrix * mvPosition;
+								// Mouse force field: push particles away from the cursor in view space
+								vec4 viewPos = modelViewMatrix * vec4( position, 1.0 );
+								vec3 diff = viewPos.xyz - uMouse;
+								float dist = length( diff );
+								float force = uMouseStrength * exp( -dist * 0.004 );
+								mvPosition.xyz += normalize( diff + vec3( 0.001 ) ) * force * 300.0;
+								gl_Position = projectionMatrix * mvPosition;
 							` );
 					};
 
 					points = new THREE.Points( geometry, material );
 					scene.add( points );
 
-					changeShape();
+					goToShape( 0 );
 
 				} );
 				image.src = 'textures/sprite.png';
@@ -327,6 +469,18 @@
 				renderer.setSize( window.innerWidth, window.innerHeight );
 				document.getElementById( 'container' ).appendChild( renderer.domElement );
 
+				// Post-processing: bloom makes particles glow
+				composer = new EffectComposer( renderer );
+				composer.addPass( new RenderPass( scene, camera ) );
+				bloomPass = new UnrealBloomPass(
+					new THREE.Vector2( window.innerWidth, window.innerHeight ),
+					0.8,  // strength
+					0.5,  // radius
+					0.2   // threshold
+				);
+				composer.addPass( bloomPass );
+				composer.addPass( new OutputPass() );
+
 				//
 
 				controls = new TrackballControls( camera, renderer.domElement );
@@ -335,22 +489,51 @@
 
 				window.addEventListener( 'resize', onWindowResize );
 
-				// Tap / click to change shape — ignore taps that turn into
-				// drags or pinches (the controls consume those).
+				// Mouse / touch force field + scroll-driven morphing
+				setupInteraction();
+
+			}
+
+			let wheelAccum = 0;
+			let wheelTimer = null;
+			let lastWheelTime = 0;
+
+			function setupInteraction() {
+
+				const el = renderer.domElement;
+
+				// --- Scroll / wheel: morph through chapters ---
+				window.addEventListener( 'wheel', ( event ) => {
+					event.preventDefault();
+					wheelAccum += event.deltaY;
+					lastWheelTime = performance.now();
+					clearTimeout( wheelTimer );
+					wheelTimer = setTimeout( () => {
+						if ( Math.abs( wheelAccum ) > 60 ) {
+							goToShape( ( currentShape + ( wheelAccum > 0 ? 1 : - 1 ) + chapters.length ) % chapters.length );
+						}
+						wheelAccum = 0;
+					}, 120 );
+				}, { passive: false } );
+
+				// --- Pointer: force field + tap detection ---
 				let pressX = 0, pressY = 0;
 				const pressPointers = new Set();
 				let multiTouch = false;
+				let lastMoveTime = 0;
 
-				renderer.domElement.addEventListener( 'pointerdown', ( event ) => {
+				el.addEventListener( 'pointerdown', ( event ) => {
 					pressPointers.add( event.pointerId );
 					if ( pressPointers.size > 1 ) multiTouch = true;
 					pressX = event.clientX;
 					pressY = event.clientY;
 				} );
-				renderer.domElement.addEventListener( 'pointercancel', ( event ) => {
+
+				el.addEventListener( 'pointercancel', ( event ) => {
 					pressPointers.delete( event.pointerId );
 				} );
-				renderer.domElement.addEventListener( 'pointerup', ( event ) => {
+
+				el.addEventListener( 'pointerup', ( event ) => {
 					if ( ! pressPointers.has( event.pointerId ) ) return;
 					pressPointers.delete( event.pointerId );
 					if ( multiTouch ) {
@@ -358,19 +541,44 @@
 						return;
 					}
 					const moved = Math.hypot( event.clientX - pressX, event.clientY - pressY );
-					if ( moved < 12 ) changeShape();
+					if ( moved < 12 ) goToShape( ( currentShape + 1 ) % chapters.length );
 				} );
+
+				// Force field follows the pointer (in view space)
+				el.addEventListener( 'pointermove', ( event ) => {
+					const rect = el.getBoundingClientRect();
+					const ndcX = ( ( event.clientX - rect.left ) / rect.width ) * 2 - 1;
+					const ndcY = - ( ( event.clientY - rect.top ) / rect.height ) * 2 + 1;
+
+					// Unproject to a point on the near plane, then into view space
+					const vec = new THREE.Vector3( ndcX, ndcY, 0.5 ).unproject( camera );
+					vec.applyMatrix4( camera.matrixWorldInverse );
+					mouseUniform.value.copy( vec );
+					mouseStrength.value = 1.0;
+					lastMoveTime = performance.now();
+				} );
+
+				// Decay the force field when the pointer stops
+				function decayMouse() {
+					requestAnimationFrame( decayMouse );
+					if ( performance.now() - lastMoveTime > 200 ) {
+						mouseStrength.value *= 0.92;
+						if ( mouseStrength.value < 0.01 ) mouseStrength.value = 0;
+					}
+				}
+				decayMouse();
 
 			}
 
-			function changeShape() {
+			function goToShape( index ) {
 				if ( morphing ) return;
 				morphing = true;
-				currentShape = ( currentShape + 1 ) % 6;
+				currentShape = index;
 				const offset = currentShape * particlesTotal * 3;
 				const duration = prefersReducedMotion ? 0 : 2000;
 
 				updateLink();
+				updateDots();
 
 				if ( duration === 0 ) {
 					const pos = points.geometry.attributes.position;
@@ -378,36 +586,61 @@
 						pos.array[ i ] = positions[ j ];
 					}
 					pos.needsUpdate = true;
-					camera.position.set( cameraPositions[currentShape].x, cameraPositions[currentShape].y, cameraPositions[currentShape].z );
+					camera.position.set( chapters[currentShape].camera.x, chapters[currentShape].camera.y, chapters[currentShape].camera.z );
 					camera.lookAt( 0, 0, 0 );
 					morphing = false;
 					return;
 				}
 
-				// TrackballControls keeps its own camera state, so pausing it
-				// is not enough — the tween has to own the camera while it
-				// runs and hand control back afterwards.
+				// TrackballControls keeps its own camera state, so the tween
+				// has to own the camera while it runs.
 				controls.enabled = false;
 
 				// Animate camera position
 				new TWEEN.Tween( camera.position )
-					.to(cameraPositions[currentShape], duration)
-					.easing(TWEEN.Easing.Exponential.InOut)
+					.to( chapters[currentShape].camera, duration )
+					.easing( TWEEN.Easing.Exponential.InOut )
 					.start();
 
 				// Animate camera lookAt
-				new TWEEN.Tween(camera)
-					.to({}, duration)
+				new TWEEN.Tween( camera )
+					.to( {}, duration )
 					.onUpdate(() => {
-						camera.lookAt(0, 0, 0);
+						camera.lookAt( 0, 0, 0 );
 					})
 					.onComplete(() => {
 						controls.enabled = true;
 					})
 					.start();
 
-				// Animate particles toward the new shape (one tween, same
-				// easing as the camera)
+				// Animate particle color toward the chapter color
+				const mat = points.material;
+				const fromColor = mat.color.clone();
+				const toColor = new THREE.Color( chapters[currentShape].color );
+				new TWEEN.Tween( { t: 0 } )
+					.to( { t: 1 }, duration )
+					.easing( TWEEN.Easing.Exponential.InOut )
+					.onUpdate(( obj ) => {
+						mat.color.copy( fromColor ).lerp( toColor, obj.t );
+					})
+					.start();
+
+				// Animate background gradient toward the chapter colors
+				const [ r, g, b ] = chapters[currentShape].bg;
+				const bgFrom = document.body.style.background;
+				new TWEEN.Tween( { t: 0 } )
+					.to( { t: 1 }, duration )
+					.easing( TWEEN.Easing.Exponential.InOut )
+					.onUpdate(( obj ) => {
+						const t = obj.t;
+						const rr = Math.round( lerp( 26, r, t ) );
+						const gg = Math.round( lerp( 26, g, t ) );
+						const bb = Math.round( lerp( 46, b, t ) );
+						document.body.style.background = `linear-gradient(135deg, rgb(${rr},${gg},${bb}) 0%, rgb(${Math.round(rr*0.8)},${Math.round(gg*0.8)},${Math.round(bb*1.2)}) 50%, rgb(${Math.round(rr*0.6)},${Math.round(gg*0.6)},${Math.round(bb*1.4)}) 100%)`;
+					})
+					.start();
+
+				// Animate particles toward the new shape (one tween)
 				const posAttr = points.geometry.attributes.position;
 				const morph = { t: 0 };
 				const start = posAttr.array.slice();
@@ -431,14 +664,120 @@
 					.start();
 			}
 
+			function lerp( a, b, t ) {
+				return a + ( b - a ) * t;
+			}
+
+			function updateLink() {
+				link.style.opacity = '0';
+				setTimeout(() => {
+					link.textContent = chapters[currentShape].text;
+					link.href = chapters[currentShape].link;
+					Object.assign(link.style, chapters[currentShape].position);
+					link.style.opacity = '1';
+				}, 500);
+			}
+
+			function updateDots() {
+				const buttons = dotsEl.children;
+				for ( let i = 0; i < buttons.length; i ++ ) {
+					buttons[ i ].classList.toggle( 'active', i === currentShape );
+				}
+			}
+
 			function onWindowResize() {
 
 				camera.aspect = window.innerWidth / window.innerHeight;
 				camera.updateProjectionMatrix();
 
 				renderer.setSize( window.innerWidth, window.innerHeight );
+				composer.setSize( window.innerWidth, window.innerHeight );
 
 			}
+
+			// --- Music: SoundCloud widget player (no API key needed) ---
+			const audioBtn = document.getElementById('audio-btn');
+			const trackInfo = document.getElementById('track-info');
+			const scPlayer = document.getElementById('sc-player');
+
+			function showTrackInfo( sound ) {
+				if ( ! sound ) {
+					trackInfo.style.opacity = '0';
+					return;
+				}
+				trackInfo.innerHTML = '';
+				const a = document.createElement('a');
+				a.href = sound.permalink_url;
+				a.target = '_blank';
+				a.rel = 'noopener noreferrer';
+				a.textContent = sound.title;
+				trackInfo.appendChild(a);
+				trackInfo.style.opacity = '1';
+			}
+
+			function initSoundCloud() {
+				return new Promise(( resolve, reject ) => {
+					const script = document.createElement('script');
+					script.src = 'https://w.soundcloud.com/player/api.js';
+					script.onload = () => {
+						scWidget = SC.Widget( scPlayer );
+						let readyFired = false;
+						scWidget.bind( SC.Widget.Events.READY, () => {
+							readyFired = true;
+							resolve();
+						} );
+						scWidget.bind( SC.Widget.Events.FINISH, () => {
+							// Auto-advance to the next track
+							scWidget.next();
+						} );
+						scWidget.bind( SC.Widget.Events.PLAY, () => {
+							scWidget.getCurrentSound( showTrackInfo );
+						} );
+						// If READY already fired before we bound (iframe loaded
+						// at page load), force a re-init
+						setTimeout(() => {
+							if ( ! readyFired ) {
+								scWidget.load( 'https://api.soundcloud.com/users/75263980', () => resolve(), () => reject( new Error('load failed') ) );
+							}
+						}, 1500);
+					};
+					script.onerror = () => reject( new Error('widget api failed to load') );
+					document.head.appendChild(script);
+				} );
+			}
+
+			audioBtn.addEventListener('click', async () => {
+				if ( musicOn ) {
+					// Toggle off: pause and hide
+					if ( scWidget ) scWidget.pause();
+					musicOn = false;
+					trackInfo.style.opacity = '0';
+					audioBtn.innerHTML = '&#9835; music';
+					return;
+				}
+				if ( ! scWidget ) {
+					audioBtn.textContent = 'loading...';
+					try {
+						await initSoundCloud();
+					} catch ( err ) {
+						audioBtn.textContent = 'music unavailable';
+						setTimeout(() => { audioBtn.innerHTML = '&#9835; music'; }, 2000);
+						return;
+					}
+				}
+				musicOn = true;
+				audioBtn.innerHTML = '&#9835; music off';
+				// Play a random track from the user's list
+				scWidget.getCurrentSound( ( sound ) => {
+					if ( sound ) showTrackInfo( sound );
+				} );
+				scWidget.play();
+			} );
+
+			// --- Reset: back to the first chapter ---
+			document.getElementById('reset-btn').addEventListener('click', () => {
+				goToShape( 0 );
+			});
 
 			function animate() {
 
@@ -449,7 +788,19 @@
 
 				timeUniform.value = performance.now() * 0.002;
 
-				renderer.render( scene, camera );
+				// Music pulse: when a track is playing, drive the particle
+				// pulse with a synthetic beat (the widget's audio lives in a
+				// cross-origin iframe, so Web Audio can't tap it directly).
+				if ( musicOn && scWidget ) {
+					beatPhase += 0.045;
+					const beat = Math.max( 0, Math.sin( beatPhase ) );
+					audioLevel += ( beat * 0.6 - audioLevel ) * 0.2;
+				} else {
+					audioLevel *= 0.95;
+				}
+				audioUniform.value = audioLevel;
+
+				composer.render();
 
 			}
 
