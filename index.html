@@ -259,6 +259,12 @@
 					color: 0x118ab2, bg: [10, 25, 45],
 					camera: { x: 2500, y: 1500, z: 2500 },
 					position: { top: '75%', left: '25%', transform: 'translate(-50%, -50%)' }
+				},
+				{
+					text: 'Codingame', link: 'https://www.codingame.com/profile/f1eae8785de24af7353a65b05c720f284884344',
+					color: 0xf0b511, bg: [27, 30, 34],
+					camera: { x: 0, y: 1200, z: 3200 },
+					position: { top: '60%', left: '65%', transform: 'translate(-50%, -50%)' }
 				}
 			];
 
@@ -462,10 +468,30 @@
 					);
 				}
 
+				// Torus (Codingame chapter)
+
+				const torusR = 650;
+				const torusTube = 260;
+				const torusSegments = 32;
+				const torusTubeSegments = 16;
+
+				for ( let i = 0; i < particlesTotal; i ++ ) {
+					const u = ( i % torusSegments ) / torusSegments * Math.PI * 2;
+					const v = Math.floor( i / torusSegments ) / torusTubeSegments * Math.PI * 2;
+
+					positions.push(
+						( torusR + torusTube * Math.cos( v ) ) * Math.cos( u ),
+						torusTube * Math.sin( v ),
+						( torusR + torusTube * Math.cos( v ) ) * Math.sin( u )
+					);
+				}
+
 				//
 
-				renderer = new THREE.WebGLRenderer( { antialias: true, alpha: true } );
-				renderer.setPixelRatio( Math.min( window.devicePixelRatio, 2 ) );
+				renderer = new THREE.WebGLRenderer( { antialias: true, alpha: true, powerPreference: 'high-performance' } );
+				// Bloom is very heavy on phones at full DPR — cap it lower on mobile
+				const isMobile = window.innerWidth <= 768;
+				renderer.setPixelRatio( Math.min( window.devicePixelRatio, isMobile ? 1.5 : 2 ) );
 				renderer.setSize( window.innerWidth, window.innerHeight );
 				document.getElementById( 'container' ).appendChild( renderer.domElement );
 
@@ -484,6 +510,14 @@
 				//
 
 				controls = new TrackballControls( camera, renderer.domElement );
+
+				// Mobile-friendly controls: no pan (a stray second finger used
+				// to translate the camera away forever), clamped zoom distance,
+				// calmer rotation on touch screens.
+				controls.noPan = true;
+				controls.minDistance = 800;
+				controls.maxDistance = 9000;
+				controls.rotateSpeed = isMobile ? 0.5 : 1.0;
 
 				//
 
@@ -580,6 +614,13 @@
 				updateLink();
 				updateDots();
 
+				// TrackballControls mutates camera.up while rotating and keeps
+				// internal move/zoom state. Re-sync it with the tweened camera
+				// so a stale state can never fight the tween or drift away.
+				controls.enabled = false;
+				controls.target.set( 0, 0, 0 );
+				camera.up.set( 0, 1, 0 );
+
 				if ( duration === 0 ) {
 					const pos = points.geometry.attributes.position;
 					for ( let i = 0, j = offset; i < particlesTotal * 3; i ++, j ++ ) {
@@ -588,13 +629,12 @@
 					pos.needsUpdate = true;
 					camera.position.set( chapters[currentShape].camera.x, chapters[currentShape].camera.y, chapters[currentShape].camera.z );
 					camera.lookAt( 0, 0, 0 );
+					controls.enabled = true;
+					controls._movePrev.set( 0, 0 );
+					controls._moveCurr.set( 0, 0 );
 					morphing = false;
 					return;
 				}
-
-				// TrackballControls keeps its own camera state, so the tween
-				// has to own the camera while it runs.
-				controls.enabled = false;
 
 				// Animate camera position
 				new TWEEN.Tween( camera.position )
@@ -610,6 +650,8 @@
 					})
 					.onComplete(() => {
 						controls.enabled = true;
+						controls._movePrev.set( 0, 0 );
+						controls._moveCurr.set( 0, 0 );
 					})
 					.start();
 
@@ -774,8 +816,14 @@
 				scWidget.play();
 			} );
 
-			// --- Reset: back to the first chapter ---
+			// --- Reset: full scene reset — chapter, camera orientation and
+			// controls internal state (TrackballControls mutates camera.up
+			// while rotating, so position alone is not enough).
 			document.getElementById('reset-btn').addEventListener('click', () => {
+				morphing = false;
+				TWEEN.removeAll();
+				controls.enabled = true;
+				controls.reset();
 				goToShape( 0 );
 			});
 
